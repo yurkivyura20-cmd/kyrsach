@@ -6,6 +6,12 @@ import {
   updateTrip,
   deleteTrip,
 } from './services/api';
+import {
+  loadLocalTrips,
+  saveLocalTrips,
+  markTripDeletedLocally,
+  mergeTrips,
+} from './utils/tripStorage';
 import Navbar from './components/Navbar';
 import PlannerPage from './pages/PlannerPage';
 import TripsPage from './pages/TripsPage';
@@ -51,21 +57,32 @@ export default function App() {
 
   useEffect(() => {
     async function init() {
+      const localTrips = loadLocalTrips();
       try {
-        const tripsData = await fetchTrips();
-        setTrips(tripsData);
+        const serverTrips = await fetchTrips();
+        const merged = mergeTrips(localTrips, serverTrips);
+        setTrips(merged);
+        saveLocalTrips(merged);
 
         const params = new URLSearchParams(window.location.search);
         const sharedTripId = params.get('trip');
-        const matched = sharedTripId && tripsData.find((t) => t.id === sharedTripId);
+        const matched = sharedTripId && merged.find((t) => t.id === sharedTripId);
 
         if (matched) {
           setCurrentTripId(matched.id);
-        } else if (tripsData.length > 0) {
-          setCurrentTripId(tripsData[0].id);
+        } else if (merged.length > 0) {
+          setCurrentTripId(merged[0].id);
         }
       } catch (err) {
-        setErrorMsg(err.message || 'Помилка завантаження даних із сервера');
+        if (localTrips && localTrips.length > 0) {
+          setTrips(localTrips);
+          const params = new URLSearchParams(window.location.search);
+          const sharedTripId = params.get('trip');
+          const matched = sharedTripId && localTrips.find((t) => t.id === sharedTripId);
+          setCurrentTripId(matched ? matched.id : localTrips[0].id);
+        } else {
+          setErrorMsg(err.message || 'Помилка завантаження даних із сервера');
+        }
       } finally {
         setLoading(false);
       }
@@ -93,10 +110,31 @@ export default function App() {
     async (tripData) => {
       try {
         const created = await createTrip(tripData);
-        setTrips((prev) => [created, ...prev]);
+        setTrips((prev) => {
+          const next = [created, ...prev];
+          saveLocalTrips(next);
+          return next;
+        });
         handleSelectTrip(created.id);
-      } catch (err) {
-        setErrorMsg(err.message);
+      } catch {
+        // Fallback: зберігаємо локально, якщо сервер тимчасово недоступний
+        const now = new Date().toISOString();
+        const localCreated = {
+          id: `trip-${Date.now()}`,
+          name: tripData.name,
+          startDate: tripData.startDate || '',
+          endDate: tripData.endDate || '',
+          budgetLimit: Number(tripData.budgetLimit) || 0,
+          locations: Array.isArray(tripData.locations) ? tripData.locations : [],
+          createdAt: now,
+          updatedAt: now,
+        };
+        setTrips((prev) => {
+          const next = [localCreated, ...prev];
+          saveLocalTrips(next);
+          return next;
+        });
+        handleSelectTrip(localCreated.id);
       }
     },
     [handleSelectTrip]
@@ -105,11 +143,25 @@ export default function App() {
   const handleUpdateTripMeta = useCallback(
     async (meta) => {
       if (!currentTrip) return;
+      const optimistic = {
+        ...currentTrip,
+        ...meta,
+        updatedAt: new Date().toISOString(),
+      };
+      setTrips((prev) => {
+        const next = prev.map((t) => (t.id === currentTrip.id ? optimistic : t));
+        saveLocalTrips(next);
+        return next;
+      });
       try {
         const updated = await updateTrip(currentTrip.id, meta);
-        setTrips((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
-      } catch (err) {
-        setErrorMsg(err.message);
+        setTrips((prev) => {
+          const next = prev.map((t) => (t.id === updated.id ? updated : t));
+          saveLocalTrips(next);
+          return next;
+        });
+      } catch {
+        // Локальна копія вже збережена в localStorage
       }
     },
     [currentTrip]
@@ -117,18 +169,20 @@ export default function App() {
 
   const handleDeleteTrip = useCallback(
     async (id) => {
+      markTripDeletedLocally(id);
+      setTrips((prev) => {
+        const remaining = prev.filter((t) => t.id !== id);
+        saveLocalTrips(remaining);
+        if (currentTripId === id) {
+          setCurrentTripId(remaining[0]?.id || null);
+          setOptimizationResult(null);
+        }
+        return remaining;
+      });
       try {
         await deleteTrip(id);
-        setTrips((prev) => {
-          const remaining = prev.filter((t) => t.id !== id);
-          if (currentTripId === id) {
-            setCurrentTripId(remaining[0]?.id || null);
-            setOptimizationResult(null);
-          }
-          return remaining;
-        });
-      } catch (err) {
-        setErrorMsg(err.message);
+      } catch {
+        // Вже видалено локально
       }
     },
     [currentTripId]
@@ -137,8 +191,26 @@ export default function App() {
   const handlePersistLocations = useCallback(
     async (newLocations) => {
       if (!currentTrip) return;
-      const updated = await updateTrip(currentTrip.id, { locations: newLocations });
-      setTrips((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+      const optimistic = {
+        ...currentTrip,
+        locations: newLocations,
+        updatedAt: new Date().toISOString(),
+      };
+      setTrips((prev) => {
+        const next = prev.map((t) => (t.id === currentTrip.id ? optimistic : t));
+        saveLocalTrips(next);
+        return next;
+      });
+      try {
+        const updated = await updateTrip(currentTrip.id, { locations: newLocations });
+        setTrips((prev) => {
+          const next = prev.map((t) => (t.id === updated.id ? updated : t));
+          saveLocalTrips(next);
+          return next;
+        });
+      } catch {
+        // Локальна копія вже збережена в localStorage
+      }
     },
     [currentTrip]
   );

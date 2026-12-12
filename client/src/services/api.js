@@ -9,7 +9,7 @@ async function handleResponse(res) {
 }
 
 export async function fetchTrips() {
-  const res = await fetch(`${API_BASE}/trips`);
+  const res = await fetch(`${API_BASE}/trips`, { cache: 'no-store' });
   return handleResponse(res);
 }
 
