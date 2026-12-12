@@ -1,0 +1,19 @@
+{
+  "name": "travel-route-planner",
+  "version": "1.0.0",
+  "description": "Full-stack вебзастосунок для інтерактивного планування подорожей та оптимізації маршрутів",
+  "private": true,
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "dev": "concurrently -n \"SERVER,CLIENT\" -c \"blue,green\" \"npm --workspace=server run dev\" \"npm --workspace=client run dev\"",
+    "build": "npm --workspace=client run build",
+    "start": "npm --workspace=server start",
+    "install:all": "npm install"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

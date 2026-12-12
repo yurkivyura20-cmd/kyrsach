@@ -1,0 +1,83 @@
+[
+  {
+    "id": "trip-1797087301432",
+    "name": "Швеція",
+    "startDate": "2026-12-12",
+    "endDate": "2026-12-13",
+    "budgetLimit": 5000,
+    "locations": [
+      {
+        "id": "loc-1797087946950-983",
+        "sourceId": "nom-167499364",
+        "name": "Helsinki Art Museum HAM",
+        "category": "музей",
+        "lat": 60.1697809,
+        "lng": 24.9302256,
+        "duration": 90,
+        "cost": 350
+      },
+      {
+        "id": "loc-1797088023949-838",
+        "sourceId": "nom-167822676",
+        "name": "Finlandia Caviar",
+        "category": "їжа",
+        "lat": 60.1671402,
+        "lng": 24.952144,
+        "duration": 75,
+        "cost": 550
+      },
+      {
+        "id": "loc-1797087955262-956",
+        "sourceId": "nom-165543778",
+        "name": "The National Museum of Finland",
+        "category": "музей",
+        "lat": 60.1749674,
+        "lng": 24.9317749,
+        "duration": 90,
+        "cost": 350
+      },
+      {
+        "id": "loc-1797088542885-893",
+        "sourceId": "nom-168976824",
+        "name": "Finlandiapuisto",
+        "category": "природа",
+        "lat": 61.0722966,
+        "lng": 25.0048853,
+        "duration": 90,
+        "cost": 0
+      },
+      {
+        "id": "loc-1797088046837-141",
+        "sourceId": "nom-167658973",
+        "name": "Kalkstrand",
+        "category": "готель",
+        "lat": 60.2978271,
+        "lng": 22.3028573,
+        "duration": 60,
+        "cost": 2200
+      },
+      {
+        "id": "loc-1797088624811-324",
+        "sourceId": "nom-163458847",
+        "name": "Hotel Dania",
+        "category": "готель",
+        "lat": 56.1696017,
+        "lng": 9.5494244,
+        "duration": 60,
+        "cost": 2200
+      },
+      {
+        "id": "loc-1797088620155-498",
+        "sourceId": "nom-151600470",
+        "name": "Museum",
+        "category": "музей",
+        "lat": 55.7086609,
+        "lng": 8.7136111,
+        "duration": 90,
+        "cost": 350
+      }
+    ],
+    "createdAt": "2026-12-12T14:55:01.432Z",
+    "updatedAt": "2026-12-12T15:17:08.427Z"
+  }
+]
