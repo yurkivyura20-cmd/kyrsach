@@ -11,6 +11,7 @@
     "dev": "concurrently -n \"SERVER,CLIENT\" -c \"blue,green\" \"npm --workspace=server run dev\" \"npm --workspace=client run dev\"",
     "build": "npm --workspace=client run build",
     "start": "npm --workspace=server start",
+    "test": "node --test server/tests/*.test.js",
     "install:all": "npm install"
   },
   "devDependencies": {

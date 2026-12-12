@@ -49,3 +49,23 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #52525b;
 }
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-surface {
+    background: #ffffff !important;
+    color: #111827 !important;
+    border-color: #d1d5db !important;
+    box-shadow: none !important;
+  }
+  .print-surface * {
+    color: #111827 !important;
+    border-color: #e5e7eb !important;
+  }
+}

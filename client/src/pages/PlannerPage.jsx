@@ -10,10 +10,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  fetchTrips,
-  createTrip,
-  updateTrip,
-  deleteTrip,
   optimizeTripRoute,
   fetchPopularLocations,
   discoverLocations,
@@ -26,9 +22,18 @@ import MapView from '../components/MapView';
 import OptimizationSummary from '../components/OptimizationSummary';
 import LocationModal from '../components/LocationModal';
 
-export default function PlannerPage() {
-  const [trips, setTrips] = useState([]);
-  const [currentTripId, setCurrentTripId] = useState(null);
+export default function PlannerPage({
+  trips = [],
+  currentTrip = null,
+  optimizationResult = null,
+  setOptimizationResult,
+  onSelectTrip,
+  onCreateTrip,
+  onUpdateTripMeta,
+  onDeleteTrip,
+  onPersistLocations,
+  setErrorMsg,
+}) {
   const [popularLocations, setPopularLocations] = useState([]);
   const [activeTab, setActiveTab] = useState('selected'); // 'selected' | 'catalog' | 'timeline'
 
@@ -43,7 +48,6 @@ export default function PlannerPage() {
   const [catalogSearch, setCatalogSearch] = useState('');
 
   // Стан оптимізації та карти
-  const [optimizationResult, setOptimizationResult] = useState(null);
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [routeGeometry, setRouteGeometry] = useState([]);
   const [focusedLocation, setFocusedLocation] = useState(null);
@@ -52,40 +56,22 @@ export default function PlannerPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [modalInitialData, setModalInitialData] = useState(null);
 
-  const [loading, setLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState('');
-
-  const currentTrip = trips.find((t) => t.id === currentTripId) || null;
   const locations = currentTrip?.locations || [];
 
-  // Початкове завантаження подорожей (із підтримкою ?trip=id у URL) та каталогу
+  // Завантаження базового каталогу популярних локацій
   useEffect(() => {
-    async function init() {
-      try {
-        const [tripsData, popularData] = await Promise.all([
-          fetchTrips(),
-          fetchPopularLocations(),
-        ]);
-        setTrips(tripsData);
-
-        const params = new URLSearchParams(window.location.search);
-        const sharedTripId = params.get('trip');
-        const matched = sharedTripId && tripsData.find((t) => t.id === sharedTripId);
-
-        if (matched) {
-          setCurrentTripId(matched.id);
-        } else if (tripsData.length > 0) {
-          setCurrentTripId(tripsData[0].id);
-        }
-        setPopularLocations(popularData);
-      } catch (err) {
-        setErrorMsg(err.message || 'Помилка завантаження даних із сервера');
-      } finally {
-        setLoading(false);
-      }
-    }
-    init();
-  }, []);
+    let cancelled = false;
+    fetchPopularLocations()
+      .then((data) => {
+        if (!cancelled) setPopularLocations(data);
+      })
+      .catch((err) => {
+        if (!cancelled) setErrorMsg(err.message || 'Помилка завантаження каталогу');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [setErrorMsg]);
 
   // Оновлення лінії маршруту (OSRM з fallback) при зміні точок
   useEffect(() => {
@@ -108,54 +94,20 @@ export default function PlannerPage() {
 
   const persistLocations = useCallback(
     async (newLocations) => {
-      if (!currentTrip) return;
-      const updated = await updateTrip(currentTrip.id, { locations: newLocations });
-      setTrips((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+      await onPersistLocations(newLocations);
     },
-    [currentTrip]
+    [onPersistLocations]
   );
 
   const handleSelectTrip = (tripId) => {
-    setCurrentTripId(tripId);
-    setOptimizationResult(null);
+    onSelectTrip(tripId);
     setFocusedLocation(null);
     setActiveTab('selected');
-    const url = new URL(window.location.href);
-    url.searchParams.set('trip', tripId);
-    window.history.replaceState({}, '', url.toString());
   };
 
-  const handleCreateTrip = async (tripData) => {
-    try {
-      const created = await createTrip(tripData);
-      setTrips((prev) => [created, ...prev]);
-      handleSelectTrip(created.id);
-    } catch (err) {
-      setErrorMsg(err.message);
-    }
-  };
-
-  const handleUpdateTripMeta = async (meta) => {
-    if (!currentTrip) return;
-    try {
-      const updated = await updateTrip(currentTrip.id, meta);
-      setTrips((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
-    } catch (err) {
-      setErrorMsg(err.message);
-    }
-  };
-
-  const handleDeleteTrip = async (id) => {
-    try {
-      await deleteTrip(id);
-      const remaining = trips.filter((t) => t.id !== id);
-      setTrips(remaining);
-      setCurrentTripId(remaining[0]?.id || null);
-      setOptimizationResult(null);
-    } catch (err) {
-      setErrorMsg(err.message);
-    }
-  };
+  const handleCreateTrip = onCreateTrip;
+  const handleUpdateTripMeta = onUpdateTripMeta;
+  const handleDeleteTrip = onDeleteTrip;
 
   const handleAddFromCatalog = async (popLoc) => {
     const newPoint = {
@@ -271,43 +223,18 @@ export default function PlannerPage() {
     return matchesCat && matchesSearch;
   });
 
-  if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-zinc-950">
-        <div className="flex items-center gap-2 text-zinc-300 font-medium">
-          <Loader2 className="h-5 w-5 animate-spin text-emerald-400" />
-          Завантаження планувальника подорожей...
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen bg-zinc-950 p-3 sm:p-5 text-zinc-100">
-      <div className="mx-auto max-w-[1440px] flex flex-col gap-4">
-        <TripHeader
-          trips={trips}
-          currentTrip={currentTrip}
-          onSelectTrip={handleSelectTrip}
-          onCreateTrip={handleCreateTrip}
-          onUpdateTripMeta={handleUpdateTripMeta}
-          onDeleteTrip={handleDeleteTrip}
-        />
+    <div className="flex flex-col gap-4">
+      <TripHeader
+        trips={trips}
+        currentTrip={currentTrip}
+        onSelectTrip={handleSelectTrip}
+        onCreateTrip={handleCreateTrip}
+        onUpdateTripMeta={handleUpdateTripMeta}
+        onDeleteTrip={handleDeleteTrip}
+      />
 
-        {errorMsg && (
-          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-300 flex items-center justify-between">
-            <span>{errorMsg}</span>
-            <button
-              type="button"
-              onClick={() => setErrorMsg('')}
-              className="text-xs font-semibold underline cursor-pointer"
-            >
-              Закрити
-            </button>
-          </div>
-        )}
-
-        {/* Основна адаптивна сітка (CSS Grid + Flexbox) */}
+      {/* Основна адаптивна сітка (CSS Grid + Flexbox) */}
         <main className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
           {/* Ліва панель: керування локаціями, каталог, таймлайн */}
           <section className="lg:col-span-5 flex flex-col rounded-2xl border border-zinc-800 bg-zinc-900/75 shadow-xl overflow-hidden backdrop-blur-md">
@@ -612,7 +539,6 @@ export default function PlannerPage() {
             </div>
           </section>
         </main>
-      </div>
 
       <LocationModal
         isOpen={modalOpen}
