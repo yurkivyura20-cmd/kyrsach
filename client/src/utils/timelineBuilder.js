@@ -31,6 +31,12 @@ export function estimateTravelTimeMinutes(
   speedKmh = DEFAULT_AVERAGE_SPEED_KMH
 ) {
   if (distanceKm <= 0) return 0;
+  if (distanceKm > 300) {
+    return 60 + Math.round((distanceKm / 700) * 60);
+  }
+  if (distanceKm > 50) {
+    return Math.round((distanceKm / 80) * 60);
+  }
   return Math.round((distanceKm / speedKmh) * 60);
 }
 

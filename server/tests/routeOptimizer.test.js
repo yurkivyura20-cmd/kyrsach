@@ -103,3 +103,14 @@ test('buildDailyTimeline balances 6 equal locations evenly across 2 days (3 + 3)
   assert.equal(days[0].items.length, 3);
   assert.equal(days[1].items.length, 3);
 });
+
+test('buildDailyTimeline handles long-distance intercity/flight leg within 24h', () => {
+  const points = [
+    { id: 'ua', name: 'Lviv', lat: 49.84, lng: 24.03, duration: 90 },
+    { id: 'no', name: 'Tertnes Kina Restaurant', lat: 60.456, lng: 5.295, duration: 95 },
+  ];
+  const days = buildDailyTimeline(points, '2026-06-01', '2026-06-02');
+  for (const day of days) {
+    assert.ok(day.totalMinutes <= 1440, `Expected <= 1440 min, got ${day.totalMinutes}`);
+  }
+});

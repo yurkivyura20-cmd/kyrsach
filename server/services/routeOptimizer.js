@@ -51,13 +51,22 @@ export function haversineDistance(pointA, pointB) {
 }
 
 /**
- * Оцінка часу пересування між точками у хвилинах.
+ * Оцінка часу пересування між точками у хвилинах з урахуванням дистанції:
+ *  - до 50 км: міський/приміський транспорт (~35 км/год)
+ *  - 50–300 км: міжміський транспорт (~80 км/год)
+ *  - понад 300 км: авіапереліт (~700 км/год + 60 хв на посадку)
  * @param {number} distanceKm - Відстань у км
- * @param {number} speedKmh - Середня швидкість у км/год
+ * @param {number} speedKmh - Базова швидкість у межах міста, км/год
  * @returns {number} Час у хвилинах (округлений до цілого)
  */
 export function estimateTravelTimeMinutes(distanceKm, speedKmh = DEFAULT_AVERAGE_SPEED_KMH) {
   if (distanceKm <= 0) return 0;
+  if (distanceKm > 300) {
+    return 60 + Math.round((distanceKm / 700) * 60);
+  }
+  if (distanceKm > 50) {
+    return Math.round((distanceKm / 80) * 60);
+  }
   return Math.round((distanceKm / speedKmh) * 60);
 }
 
