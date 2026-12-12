@@ -213,19 +213,58 @@ export function twoOptImprove(initialOrder, distanceMatrix) {
   return bestRoute;
 }
 
+const MAX_MINUTES_PER_DAY = 24 * 60; // 1440 хв = 24 години
+
 /**
- * Розподіл оптимізованого маршруту по днях подорожі для побудови таймлайну.
- * @param {Array} orderedPoints - Масив точок в оптимальному порядку
- * @param {number[][]} distanceMatrix - Матриця відстаней (опціонально)
- * @param {number} maxMinutesPerDay - Максимальна активність на день у хвилинах (за замовчуванням 480 хв = 8 год)
- * @returns {Array} Масив днів із точками, часом переїзду та сумарними витратами
+ * Розподіл маршруту по днях подорожі для побудови таймлайну.
+ * Гарантує:
+ *  - кожен день не перевищує 24 години (1440 хв), якщо окрема точка не довша за 24 год;
+ *  - локації розподіляються максимально рівномірно між днями (динамічне програмування).
+ *
+ * @param {Array} orderedPoints - Масив точок у поточному порядку
+ * @param {string} startDate - Дата початку (YYYY-MM-DD)
+ * @param {string} endDate - Дата завершення (YYYY-MM-DD)
+ * @param {number} maxMinutesPerDay - Максимум хвилин на добу (за замовчуванням 1440 хв)
+ * @returns {Array} Масив днів із точками, часом переїзду та сумарною тривалістю
  */
-export function buildDailyTimeline(orderedPoints, startDate, endDate, maxMinutesPerDay = 480) {
+export function buildDailyTimeline(
+  orderedPoints,
+  startDate,
+  endDate,
+  maxMinutesPerDay = MAX_MINUTES_PER_DAY
+) {
   if (!orderedPoints || orderedPoints.length === 0) {
     return [];
   }
 
-  // Визначаємо планову кількість днів із дат (якщо задано)
+  const n = orderedPoints.length;
+
+  // 1. Попередній розрахунок кроків (тривалість + переїзд від попередньої точки)
+  const enrichedPoints = orderedPoints.map((point, i) => {
+    const stayMinutes = Math.max(5, Number(point.duration) || 60);
+    let legDistanceKm = 0;
+    let legTravelMinutes = 0;
+    if (i > 0) {
+      legDistanceKm = Number(haversineDistance(orderedPoints[i - 1], point).toFixed(2));
+      legTravelMinutes = estimateTravelTimeMinutes(legDistanceKm);
+    }
+    return {
+      ...point,
+      orderIndex: i + 1,
+      legDistanceKm,
+      legTravelMinutes,
+      stepMinutes: stayMinutes + legTravelMinutes,
+    };
+  });
+
+  // Префіксні суми для O(1) обчислення тривалості будь-якого відрізку [i..j]
+  const prefix = new Array(n + 1).fill(0);
+  for (let i = 0; i < n; i++) {
+    prefix[i + 1] = prefix[i] + enrichedPoints[i].stepMinutes;
+  }
+  const totalMinutes = prefix[n];
+
+  // 2. Визначаємо планову кількість днів із дат
   let plannedDays = 1;
   if (startDate && endDate) {
     const start = new Date(startDate);
@@ -236,55 +275,93 @@ export function buildDailyTimeline(orderedPoints, startDate, endDate, maxMinutes
     }
   }
 
-  const days = [];
-  let currentDayNumber = 1;
-  let currentDayMinutes = 0;
-  let currentDayItems = [];
-
-  for (let i = 0; i < orderedPoints.length; i++) {
-    const point = orderedPoints[i];
-    const stayMinutes = Number(point.duration) || 60;
-
-    // Відстань та час переїзду від попередньої точки
-    let legDistanceKm = 0;
-    let legTravelMinutes = 0;
-    if (i > 0) {
-      legDistanceKm = Number(haversineDistance(orderedPoints[i - 1], point).toFixed(2));
-      legTravelMinutes = estimateTravelTimeMinutes(legDistanceKm);
+  // Мінімальна кількість днів, щоб кожен день вкладався у 24 год (1440 хв)
+  let minDaysForCap = 1;
+  let acc = 0;
+  for (let i = 0; i < n; i++) {
+    const step = enrichedPoints[i].stepMinutes;
+    if (acc > 0 && acc + step > maxMinutesPerDay) {
+      minDaysForCap++;
+      acc = step;
+    } else {
+      acc += step;
     }
-
-    const totalStepMinutes = stayMinutes + legTravelMinutes;
-
-    // Якщо поточний день вже має точки і ліміт часу перевищено (і ще можна створювати нові дні)
-    if (
-      currentDayItems.length > 0 &&
-      currentDayMinutes + totalStepMinutes > maxMinutesPerDay &&
-      (currentDayNumber < plannedDays || plannedDays === 1)
-    ) {
-      days.push({
-        dayNumber: currentDayNumber,
-        totalMinutes: currentDayMinutes,
-        items: currentDayItems,
-      });
-      currentDayNumber++;
-      currentDayMinutes = 0;
-      currentDayItems = [];
-    }
-
-    currentDayItems.push({
-      ...point,
-      orderIndex: i + 1,
-      legDistanceKm,
-      legTravelMinutes,
-    });
-    currentDayMinutes += totalStepMinutes;
   }
 
-  if (currentDayItems.length > 0) {
+  const targetDays = Math.min(n, Math.max(plannedDays, minDaysForCap));
+  const idealDayMinutes = totalMinutes / targetDays;
+
+  // 3. DP для рівномірного розбиття n точок на targetDays непорожніх днів
+  // dp[d][i] = мінімальний штраф для перших i точок за d днів
+  const INF = Number.POSITIVE_INFINITY;
+  const dp = Array.from({ length: targetDays + 1 }, () => new Array(n + 1).fill(INF));
+  const split = Array.from({ length: targetDays + 1 }, () => new Array(n + 1).fill(0));
+  dp[0][0] = 0;
+
+  for (let d = 1; d <= targetDays; d++) {
+    for (let i = d; i <= n - (targetDays - d); i++) {
+      for (let prev = d - 1; prev <= i - 1; prev++) {
+        if (dp[d - 1][prev] === INF) continue;
+        const daySum = prefix[i] - prefix[prev];
+        const isSingleOversized = i - prev === 1 && daySum > maxMinutesPerDay;
+        if (daySum > maxMinutesPerDay && !isSingleOversized) continue;
+
+        const diff = daySum - idealDayMinutes;
+        const cost = dp[d - 1][prev] + diff * diff;
+        if (cost < dp[d][i]) {
+          dp[d][i] = cost;
+          split[d][i] = prev;
+        }
+      }
+    }
+  }
+
+  // Якщо через жорстке обмеження не знайдено розбиття, робимо жадібне з лімітом 24 год
+  if (dp[targetDays][n] === INF) {
+    const fallbackDays = [];
+    let currentItems = [];
+    let currentMin = 0;
+    let dayNum = 1;
+    for (const item of enrichedPoints) {
+      if (currentItems.length > 0 && currentMin + item.stepMinutes > maxMinutesPerDay) {
+        fallbackDays.push({
+          dayNumber: dayNum++,
+          totalMinutes: currentMin,
+          items: currentItems.map(({ stepMinutes, ...rest }) => rest),
+        });
+        currentItems = [];
+        currentMin = 0;
+      }
+      currentItems.push(item);
+      currentMin += item.stepMinutes;
+    }
+    if (currentItems.length > 0) {
+      fallbackDays.push({
+        dayNumber: dayNum,
+        totalMinutes: currentMin,
+        items: currentItems.map(({ stepMinutes, ...rest }) => rest),
+      });
+    }
+    return fallbackDays;
+  }
+
+  // Відновлення оптимального розбиття по днях
+  const boundaries = new Array(targetDays + 1);
+  boundaries[targetDays] = n;
+  for (let d = targetDays; d >= 1; d--) {
+    boundaries[d - 1] = split[d][boundaries[d]];
+  }
+
+  const days = [];
+  for (let d = 1; d <= targetDays; d++) {
+    const startIdx = boundaries[d - 1];
+    const endIdx = boundaries[d];
+    const slice = enrichedPoints.slice(startIdx, endIdx);
+    const dayMinutes = slice.reduce((sum, item) => sum + item.stepMinutes, 0);
     days.push({
-      dayNumber: currentDayNumber,
-      totalMinutes: currentDayMinutes,
-      items: currentDayItems,
+      dayNumber: d,
+      totalMinutes: dayMinutes,
+      items: slice.map(({ stepMinutes, ...rest }) => rest),
     });
   }
 

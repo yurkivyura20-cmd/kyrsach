@@ -4,6 +4,7 @@ import {
   haversineDistance,
   buildDistanceMatrix,
   nearestNeighborTSP,
+  buildDailyTimeline,
   optimizeRoute,
 } from '../services/routeOptimizer.js';
 
@@ -69,4 +70,36 @@ test('optimizeRoute handles empty input safely', () => {
   assert.deepEqual(result.optimizedPoints, []);
   assert.deepEqual(result.days, []);
   assert.equal(result.metrics.beforeDistanceKm, 0);
+});
+
+test('buildDailyTimeline distributes locations evenly and never exceeds 24 hours per day', () => {
+  // 10 локацій по 5 годин (300 хв) = 50 годин загалом на 2 планові дні
+  const points = Array.from({ length: 10 }, (_, idx) => ({
+    id: `p-${idx}`,
+    name: `Point ${idx}`,
+    lat: 49.84 + idx * 0.001,
+    lng: 24.03 + idx * 0.001,
+    duration: 300,
+  }));
+
+  const days = buildDailyTimeline(points, '2026-06-01', '2026-06-02');
+  assert.ok(days.length >= 3, `Expected >= 3 days for 50h total, got ${days.length}`);
+  for (const day of days) {
+    assert.ok(day.totalMinutes <= 1440, `Day ${day.dayNumber} exceeded 24h: ${day.totalMinutes} min`);
+  }
+});
+
+test('buildDailyTimeline balances 6 equal locations evenly across 2 days (3 + 3)', () => {
+  const points = Array.from({ length: 6 }, (_, idx) => ({
+    id: `eq-${idx}`,
+    name: `Equal ${idx}`,
+    lat: 49.84,
+    lng: 24.03,
+    duration: 180,
+  }));
+
+  const days = buildDailyTimeline(points, '2026-06-01', '2026-06-02');
+  assert.equal(days.length, 2);
+  assert.equal(days[0].items.length, 3);
+  assert.equal(days[1].items.length, 3);
 });
