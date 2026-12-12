@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Search,
   Sparkles,
@@ -16,6 +16,7 @@ import {
   fetchOsrmRouteGeometry,
 } from '../services/api';
 import { CATEGORIES, formatDuration } from '../utils/formatters';
+import { buildDailyTimeline } from '../utils/timelineBuilder';
 import TripHeader from '../components/TripHeader';
 import LocationCard from '../components/LocationCard';
 import MapView from '../components/MapView';
@@ -57,6 +58,12 @@ export default function PlannerPage({
   const [modalInitialData, setModalInitialData] = useState(null);
 
   const locations = currentTrip?.locations || [];
+
+  // Таймлайн завжди синхронізований у реальному часі з поточним списком точок маршруту
+  const timelineDays = useMemo(
+    () => buildDailyTimeline(locations, currentTrip?.startDate, currentTrip?.endDate),
+    [locations, currentTrip?.startDate, currentTrip?.endDate]
+  );
 
   // Завантаження базового каталогу популярних локацій
   useEffect(() => {
@@ -452,17 +459,17 @@ export default function PlannerPage({
                 </div>
               )}
 
-              {/* МІСЦЕ 3: Фінальний оптимізований маршрут (таймлайн) по днях */}
+              {/* МІСЦЕ 3: Таймлайн по днях (синхронізований у реальному часі з маршрутом) */}
               {activeTab === 'timeline' && (
                 <div className="space-y-4">
-                  {!optimizationResult ? (
+                  {timelineDays.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-zinc-700 p-6 text-center text-sm text-zinc-400">
-                      Натисніть кнопку <strong className="text-zinc-200">«Оптимізувати маршрут»</strong> нижче, щоб
-                      побудувати оптимальний розклад по днях та побачити економію часу і
-                      відстані.
+                      Додайте локації до маршруту, щоб побачити розклад по днях, або натисніть{' '}
+                      <strong className="text-zinc-200">«Оптимізувати маршрут»</strong> нижче для
+                      автоматичного впорядкування.
                     </div>
                   ) : (
-                    optimizationResult.days.map((day) => (
+                    timelineDays.map((day) => (
                       <div key={day.dayNumber} className="space-y-2.5">
                         <div className="flex items-center justify-between rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-zinc-100">
                           <span className="text-xs font-bold uppercase tracking-wide text-emerald-400">
