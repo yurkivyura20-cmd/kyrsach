@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { X } from 'lucide-react';
-import { CATEGORIES } from '../utils/formatters';
+import { X, ExternalLink } from 'lucide-react';
+import { CATEGORIES, getGoogleMapsUrl } from '../utils/formatters';
 
 export default function LocationModal({
   isOpen,
@@ -147,20 +147,36 @@ export default function LocationModal({
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl border border-zinc-700 px-4 py-2 text-sm font-medium text-zinc-300 hover:bg-zinc-800 cursor-pointer"
+          <div className="flex items-center justify-between gap-2 pt-2">
+            <a
+              href={getGoogleMapsUrl({
+                name: name.trim(),
+                city: initialData?.city,
+                lat,
+                lng,
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs font-semibold text-sky-300 hover:bg-sky-500/20 transition"
             >
-              Скасувати
-            </button>
-            <button
-              type="submit"
-              className="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-bold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
-            >
-              Зберегти
-            </button>
+              <ExternalLink className="h-3.5 w-3.5" />
+              Google Maps
+            </a>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl border border-zinc-700 px-4 py-2 text-sm font-medium text-zinc-300 hover:bg-zinc-800 cursor-pointer"
+              >
+                Скасувати
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-bold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
+              >
+                Зберегти
+              </button>
+            </div>
           </div>
         </form>
       </div>

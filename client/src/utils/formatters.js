@@ -56,3 +56,33 @@ export function calculateTotalCost(locations = []) {
 export function calculateTotalDuration(locations = []) {
   return locations.reduce((sum, loc) => sum + (Number(loc.duration) || 0), 0);
 }
+
+export function getGoogleMapsUrl(location) {
+  if (!location) return 'https://www.google.com/maps';
+  if (location.googleMapsUrl) return location.googleMapsUrl;
+
+  const name = (location.name || '').trim();
+  const city = (location.city || '').trim();
+  const hasCoords =
+    location.lat !== undefined &&
+    location.lat !== null &&
+    location.lng !== undefined &&
+    location.lng !== null &&
+    !Number.isNaN(Number(location.lat)) &&
+    !Number.isNaN(Number(location.lng));
+
+  if (name && city) {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name}, ${city}`)}`;
+  }
+  if (name && hasCoords) {
+    const coords = `${Number(location.lat).toFixed(5)},${Number(location.lng).toFixed(5)}`;
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name} ${coords}`)}`;
+  }
+  if (name) {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(name)}`;
+  }
+  if (hasCoords) {
+    return `https://www.google.com/maps/search/?api=1&query=${Number(location.lat).toFixed(6)},${Number(location.lng).toFixed(6)}`;
+  }
+  return 'https://www.google.com/maps';
+}

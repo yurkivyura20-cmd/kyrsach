@@ -10,8 +10,14 @@ import {
   Navigation,
   Check,
   Pencil,
+  ExternalLink,
 } from 'lucide-react';
-import { getCategoryMeta, formatDuration, formatCurrency } from '../utils/formatters';
+import {
+  getCategoryMeta,
+  formatDuration,
+  formatCurrency,
+  getGoogleMapsUrl,
+} from '../utils/formatters';
 
 /**
  * Універсальна перевикористовувана компонента картки локації.
@@ -112,7 +118,19 @@ export default function LocationCard({
         </div>
 
         {/* Кнопки дій залежно від варіанта */}
-        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+          <a
+            href={getGoogleMapsUrl(location)}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Відкрити локацію в Google Maps"
+            aria-label={`Відкрити ${location.name} в Google Maps`}
+            className="inline-flex items-center gap-1 rounded-lg border border-zinc-700/80 bg-zinc-800/70 px-2 py-1 text-[11px] font-medium text-zinc-300 hover:border-sky-500/40 hover:bg-sky-500/15 hover:text-sky-300 transition"
+          >
+            <ExternalLink className="h-3 w-3 shrink-0" />
+            <span>Google Maps</span>
+          </a>
+
           {variant === 'catalog' && (
             <button
               type="button"

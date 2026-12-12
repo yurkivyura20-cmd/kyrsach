@@ -162,6 +162,7 @@ export default function PlannerPage() {
       id: `loc-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       sourceId: popLoc.id,
       name: popLoc.name,
+      city: popLoc.city,
       category: popLoc.category,
       lat: popLoc.lat,
       lng: popLoc.lng,
@@ -208,13 +209,14 @@ export default function PlannerPage() {
   };
 
   // Розумний пошук міста/країни з автопідбором визначних місць і категорій
-  const handleSmartSearch = async (e) => {
-    e.preventDefault();
-    if (!searchQuery.trim()) return;
+  const runSmartSearch = async (rawQuery) => {
+    const trimmed = (rawQuery || '').trim();
+    if (!trimmed) return;
+    setSearchQuery(trimmed);
     setIsSearching(true);
     setErrorMsg('');
     try {
-      const data = await discoverLocations(searchQuery);
+      const data = await discoverLocations(trimmed);
       setDiscoveredData(data);
       if (data.center) {
         setSearchCenter(data.center);
@@ -226,6 +228,11 @@ export default function PlannerPage() {
     } finally {
       setIsSearching(false);
     }
+  };
+
+  const handleSmartSearch = async (e) => {
+    e.preventDefault();
+    await runSmartSearch(searchQuery);
   };
 
   // Головна кнопка «Оптимізувати маршрут»
@@ -259,7 +266,8 @@ export default function PlannerPage() {
     const matchesSearch =
       !q ||
       item.name.toLowerCase().includes(q) ||
-      (item.city && item.city.toLowerCase().includes(q));
+      (item.city && item.city.toLowerCase().includes(q)) ||
+      (item.description && item.description.toLowerCase().includes(q));
     return matchesCat && matchesSearch;
   });
 
@@ -459,14 +467,41 @@ export default function PlannerPage() {
                     type="text"
                     value={catalogSearch}
                     onChange={(e) => setCatalogSearch(e.target.value)}
-                    placeholder="Фільтр у списку за назвою або містом..."
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && filteredCatalog.length === 0 && catalogSearch.trim().length >= 2) {
+                        e.preventDefault();
+                        const q = catalogSearch.trim();
+                        setCatalogSearch('');
+                        runSmartSearch(q);
+                      }
+                    }}
+                    placeholder={
+                      discoveredData
+                        ? 'Фільтр серед знайдених місць (назва або опис)...'
+                        : 'Фільтр у каталозі за назвою або містом...'
+                    }
                     className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
                   />
 
                   <div className="space-y-2.5">
                     {filteredCatalog.length === 0 ? (
-                      <div className="rounded-xl border border-dashed border-zinc-800 p-4 text-center text-xs text-zinc-500">
-                        За обраним фільтром локацій не знайдено.
+                      <div className="rounded-xl border border-dashed border-zinc-800 p-4 text-center text-xs text-zinc-500 space-y-2.5">
+                        <p>У поточному списку локацій не знайдено.</p>
+                        {catalogSearch.trim().length >= 2 && (
+                          <button
+                            type="button"
+                            disabled={isSearching}
+                            onClick={() => {
+                              const q = catalogSearch.trim();
+                              setCatalogSearch('');
+                              runSmartSearch(q);
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer transition"
+                          >
+                            <Globe className="h-3.5 w-3.5" />
+                            Шукати «{catalogSearch.trim()}» по світу (OpenStreetMap)
+                          </button>
+                        )}
                       </div>
                     ) : (
                       filteredCatalog.map((pop) => {
@@ -479,6 +514,7 @@ export default function PlannerPage() {
                             location={pop}
                             variant="catalog"
                             isAdded={alreadyAdded}
+                            isActive={focusedLocation?.id === pop.id}
                             onAdd={handleAddFromCatalog}
                             onFocus={setFocusedLocation}
                           />
@@ -570,6 +606,8 @@ export default function PlannerPage() {
                 focusedLocation={focusedLocation}
                 searchCenter={searchCenter}
                 onMapClick={handleMapClick}
+                onSelectLocation={setFocusedLocation}
+                onClearFocus={() => setFocusedLocation(null)}
               />
             </div>
           </section>
